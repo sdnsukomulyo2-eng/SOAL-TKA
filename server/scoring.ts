@@ -26,7 +26,7 @@ export interface EvaluatedQuestion {
 }
 
 export function evaluateAnswer(
-  questionType: 'pg' | 'pgk_multi' | 'pgk_kategori',
+  questionType: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan',
   options: QuestionOptionRow[],
   studentAnswer: unknown,
   maxPoints: number,
@@ -84,10 +84,10 @@ export function evaluateAnswer(
     };
   }
 
-  // pgk_kategori
+  // pgk_kategori & menjodohkan
   const correctMap: Record<string, string> = {};
   for (const opt of options) {
-    correctMap[opt.option_key] = opt.correct_category ?? '';
+    correctMap[opt.option_key] = (opt.correct_category ?? '').trim();
   }
 
   const answerMap =
@@ -95,12 +95,12 @@ export function evaluateAnswer(
       ? (studentAnswer as Record<string, string>)
       : {};
 
-  const answeredKeys = Object.keys(answerMap).filter((k) => answerMap[k] && answerMap[k].trim() !== '');
+  const answeredKeys = Object.keys(answerMap).filter((k) => answerMap[k] && String(answerMap[k]).trim() !== '');
   const isBlank = answeredKeys.length === 0;
 
   let correctItems = 0;
   for (const opt of options) {
-    if (answerMap[opt.option_key] === (opt.correct_category ?? '')) {
+    if (String(answerMap[opt.option_key] ?? '').trim() === (opt.correct_category ?? '').trim()) {
       correctItems += 1;
     }
   }
@@ -195,7 +195,7 @@ export function gradeAndFinalizeSession(sessionId: number): {
     .all(session.package_id) as Array<{
     question_id: number;
     points: number;
-    question_type: 'pg' | 'pgk_multi' | 'pgk_kategori';
+    question_type: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
     explanation: string;
     competency: string;
     material_id: number;

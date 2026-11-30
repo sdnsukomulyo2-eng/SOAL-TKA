@@ -19,7 +19,7 @@ interface DiscussionItem {
   number: number;
   question_id: number;
   question_text: string;
-  question_type: 'pg' | 'pgk_multi' | 'pgk_kategori';
+  question_type: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
   competency: string;
   material_name: string;
   student_answer: unknown;
@@ -79,10 +79,10 @@ function formatAnswerLabel(type: string, val: unknown): string {
   if (type === 'pgk_multi' && Array.isArray(val)) {
     return val.length > 0 ? val.join(', ') : 'Tidak dijawab';
   }
-  if (type === 'pgk_kategori' && typeof val === 'object' && !Array.isArray(val)) {
-    const entries = Object.entries(val as Record<string, string>);
+  if ((type === 'pgk_kategori' || type === 'menjodohkan') && typeof val === 'object' && !Array.isArray(val)) {
+    const entries = Object.entries(val as Record<string, string>).filter(([, v]) => v && String(v).trim() !== '');
     return entries.length > 0
-      ? entries.map(([k, v]) => `${k}: ${v}`).join(' · ')
+      ? entries.map(([k, v]) => `${k} → ${v}`).join(' · ')
       : 'Tidak dijawab';
   }
   return String(val);

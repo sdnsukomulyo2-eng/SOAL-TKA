@@ -128,7 +128,7 @@ export function initializeDatabase(): void {
       material_id INTEGER NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
       submaterial TEXT NOT NULL DEFAULT '',
       competency TEXT NOT NULL,
-      question_type TEXT NOT NULL CHECK (question_type IN ('pg', 'pgk_multi', 'pgk_kategori')),
+      question_type TEXT NOT NULL CHECK (question_type IN ('pg', 'pgk_multi', 'pgk_kategori', 'menjodohkan')),
       difficulty TEXT NOT NULL CHECK (difficulty IN ('mudah', 'sedang', 'sulit')),
       cognitive_level TEXT NOT NULL CHECK (cognitive_level IN ('L1_pemahaman', 'L2_penerapan', 'L3_penalaran')),
       stimulus_id INTEGER REFERENCES stimuli(id) ON DELETE SET NULL,
@@ -283,4 +283,57 @@ export function initializeDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_results_student ON exam_results(student_id);
     CREATE INDEX IF NOT EXISTS idx_results_package ON exam_results(package_id);
   `);
+
+  const qbSchema = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='question_bank'")
+    .get() as { sql?: string } | undefined;
+
+  if (qbSchema?.sql && !qbSchema.sql.includes("'menjodohkan'")) {
+    db.pragma('foreign_keys = OFF');
+    const migrateTx = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE question_bank_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          code TEXT NOT NULL UNIQUE,
+          subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+          material_id INTEGER NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+          submaterial TEXT NOT NULL DEFAULT '',
+          competency TEXT NOT NULL,
+          question_type TEXT NOT NULL CHECK (question_type IN ('pg', 'pgk_multi', 'pgk_kategori', 'menjodohkan')),
+          difficulty TEXT NOT NULL CHECK (difficulty IN ('mudah', 'sedang', 'sulit')),
+          cognitive_level TEXT NOT NULL CHECK (cognitive_level IN ('L1_pemahaman', 'L2_penerapan', 'L3_penalaran')),
+          stimulus_id INTEGER REFERENCES stimuli(id) ON DELETE SET NULL,
+          question_text TEXT NOT NULL,
+          explanation TEXT NOT NULL,
+          source TEXT NOT NULL DEFAULT 'Tim Guru TKA Smart Class 6',
+          status TEXT NOT NULL DEFAULT 'aktif' CHECK (status IN ('draft', 'aktif', 'arsip')),
+          weight REAL NOT NULL DEFAULT 1,
+          is_ai_generated INTEGER NOT NULL DEFAULT 0,
+          created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        INSERT INTO question_bank_new (
+          id, code, subject_id, material_id, submaterial, competency, question_type, difficulty,
+          cognitive_level, stimulus_id, question_text, explanation, source, status, weight,
+          is_ai_generated, created_by, created_at, updated_at
+        )
+        SELECT
+          id, code, subject_id, material_id, submaterial, competency, question_type, difficulty,
+          cognitive_level, stimulus_id, question_text, explanation, source, status, weight,
+          is_ai_generated, created_by, created_at, updated_at
+        FROM question_bank;
+
+        DROP TABLE question_bank;
+        ALTER TABLE question_bank_new RENAME TO question_bank;
+
+        CREATE INDEX IF NOT EXISTS idx_qb_subject ON question_bank(subject_id);
+        CREATE INDEX IF NOT EXISTS idx_qb_material ON question_bank(material_id);
+        CREATE INDEX IF NOT EXISTS idx_qb_status ON question_bank(status);
+      `);
+    });
+    migrateTx();
+    db.pragma('foreign_keys = ON');
+  }
 }

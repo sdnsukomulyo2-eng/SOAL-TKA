@@ -370,7 +370,9 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
                   ? 'Pilihan Ganda'
                   : currentQ.question_type === 'pgk_multi'
                     ? 'Pilihan Ganda Kompleks (Pilih lebih dari satu)'
-                    : 'Pilihan Ganda Kompleks (Kategori Pernyataan)'}
+                    : currentQ.question_type === 'menjodohkan'
+                      ? 'Menjodohkan (Pasangkan Kolom Kiri dan Kanan)'
+                      : 'Pilihan Ganda Kompleks (Kategori Pernyataan)'}
               </p>
             </div>
 
@@ -574,6 +576,63 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {currentQ.question_type === 'menjodohkan' && (
+            <div className="space-y-3">
+              <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
+                Petunjuk: Pilih pasangan jawaban pada kolom kanan yang paling sesuai dengan setiap pernyataan di kolom kiri.
+              </p>
+              <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900">
+                <div className="hidden grid-cols-12 gap-4 bg-slate-100 px-4 py-3 text-xs font-semibold text-slate-700 sm:grid dark:bg-slate-800 dark:text-slate-200">
+                  <div className="col-span-6">Kolom Kiri (Pernyataan)</div>
+                  <div className="col-span-6">Pasangan Kolom Kanan</div>
+                </div>
+                {currentQ.options.map((opt) => {
+                  const mapVal =
+                    curAnsVal && typeof curAnsVal === 'object' && !Array.isArray(curAnsVal)
+                      ? (curAnsVal as Record<string, string>)
+                      : {};
+                  const chosenMatch = mapVal[opt.option_key] || '';
+                  const choices = currentQ.match_choices || [];
+
+                  return (
+                    <div
+                      key={opt.id}
+                      className="grid grid-cols-1 items-center gap-3 px-4 py-3.5 sm:grid-cols-12 sm:gap-4"
+                    >
+                      <div className="sm:col-span-6 text-sm leading-relaxed text-slate-800 sm:text-base dark:text-slate-100">
+                        <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-md bg-slate-100 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                          {opt.option_key}
+                        </span>
+                        <span>{opt.option_text}</span>
+                      </div>
+                      <div className="sm:col-span-6">
+                        <select
+                          aria-label={`Pasangan untuk ${opt.option_key}`}
+                          value={chosenMatch}
+                          onChange={(e) =>
+                            updateAnswer(currentQ.id, { ...mapVal, [opt.option_key]: e.target.value })
+                          }
+                          className={`min-h-[44px] w-full rounded-xl border px-3 py-2 text-sm font-medium outline-none transition ${
+                            chosenMatch
+                              ? 'border-blue-600 bg-blue-50 text-slate-900 dark:border-blue-500 dark:bg-blue-950/50 dark:text-white'
+                              : 'border-slate-300 bg-slate-50 text-slate-700 hover:border-blue-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          <option value="">-- Pilih pasangan --</option>
+                          {choices.map((choice) => (
+                            <option key={choice} value={choice}>
+                              {choice}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 

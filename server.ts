@@ -5,11 +5,12 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { initializeDatabase } from './server/db.ts';
 import { createApiRouter } from './server/routes.ts';
-import { seedDemoDataIfEmpty } from './server/seed.ts';
+import { seedDemoDataIfEmpty, ensureMenjodohkanDemoQuestions } from './server/seed.ts';
 
 async function startServer() {
   initializeDatabase();
   seedDemoDataIfEmpty();
+  ensureMenjodohkanDemoQuestions();
 
   const app = express();
   const PORT = 3000;

@@ -74,7 +74,7 @@ export interface QuestionItem {
   material_name: string;
   submaterial: string;
   competency: string;
-  question_type: 'pg' | 'pgk_multi' | 'pgk_kategori';
+  question_type: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
   difficulty: 'mudah' | 'sedang' | 'sulit';
   cognitive_level: 'L1_pemahaman' | 'L2_penerapan' | 'L3_penalaran';
   stimulus_id: number | null;
@@ -126,7 +126,7 @@ export interface ExamQuestionClient {
   number: number;
   id: number;
   code: string;
-  question_type: 'pg' | 'pgk_multi' | 'pgk_kategori';
+  question_type: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
   question_text: string;
   difficulty: string;
   material_name: string;
@@ -137,6 +137,7 @@ export interface ExamQuestionClient {
   stimulus_content?: string;
   stimulus_table?: StimulusTable | null;
   stimulus_image_url?: string | null;
+  match_choices?: string[];
   options: Array<{
     id: number;
     option_key: string;

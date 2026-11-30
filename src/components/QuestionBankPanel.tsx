@@ -56,7 +56,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const [fMaterialId, setFMaterialId] = useState<number>(materials[0]?.id || 1);
   const [fSubmaterial, setFSubmaterial] = useState('');
   const [fCompetency, setFCompetency] = useState('');
-  const [fType, setFType] = useState<'pg' | 'pgk_multi' | 'pgk_kategori'>('pg');
+  const [fType, setFType] = useState<'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan'>('pg');
   const [fDifficulty, setFDifficulty] = useState<'mudah' | 'sedang' | 'sulit'>('sedang');
   const [fCognitive, setFCognitive] = useState<'L1_pemahaman' | 'L2_penerapan' | 'L3_penalaran'>('L2_penerapan');
   const [fStatus, setFStatus] = useState<'draft' | 'aktif' | 'arsip'>('aktif');
@@ -80,7 +80,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
   const [aiSubmaterial, setAiSubmaterial] = useState('');
   const [aiCompetency, setAiCompetency] = useState('');
   const [aiCount, setAiCount] = useState(2);
-  const [aiType, setAiType] = useState<'pg' | 'pgk_multi' | 'pgk_kategori'>('pg');
+  const [aiType, setAiType] = useState<'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan'>('pg');
   const [aiDiff, setAiDiff] = useState<'mudah' | 'sedang' | 'sulit'>('sedang');
   const [aiCog, setAiCog] = useState<'L1_pemahaman' | 'L2_penerapan' | 'L3_penalaran'>('L2_penerapan');
   const [aiContext, setAiContext] = useState('');
@@ -174,7 +174,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
         option_key: o.option_key,
         option_text: o.option_text,
         is_correct: o.is_correct === 1 || o.is_correct === true,
-        correct_category: o.correct_category || 'Benar',
+        correct_category: o.correct_category ?? (q.question_type === 'pgk_kategori' ? 'Benar' : ''),
       }))
     );
     setEditQModal(true);
@@ -200,6 +200,10 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
     e.preventDefault();
     setError('');
     try {
+      if (fType === 'menjodohkan' && fOptions.some((o) => !o.correct_category.trim())) {
+        setError('Lengkapi pasangan jawaban kolom kanan untuk setiap baris menjodohkan.');
+        return;
+      }
       const payload = {
         subject_id: fSubjectId,
         material_id: fMaterialId,
@@ -223,9 +227,15 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
         options: fOptions.map((o) => ({
           option_key: o.option_key,
           option_text: o.option_text,
-          category_label: 'Benar|Salah',
-          is_correct: fType === 'pgk_kategori' ? o.correct_category === 'Benar' : o.is_correct,
-          correct_category: fType === 'pgk_kategori' ? o.correct_category : undefined,
+          category_label: fType === 'menjodohkan' ? 'Menjodohkan' : 'Benar|Salah',
+          is_correct:
+            fType === 'pgk_kategori'
+              ? o.correct_category === 'Benar'
+              : fType === 'menjodohkan'
+                ? true
+                : o.is_correct,
+          correct_category:
+            fType === 'pgk_kategori' || fType === 'menjodohkan' ? o.correct_category.trim() : undefined,
         })),
       };
 
@@ -381,6 +391,9 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                 {q.options.map((o) => (
                   <li key={o.option_key}>
                     <strong>{o.option_key}.</strong> {o.option_text}
+                    {q.question_type === 'menjodohkan' && o.correct_category && (
+                      <span className="text-slate-500"> → {o.correct_category}</span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -414,7 +427,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
             Bank Soal Kelas 6 SD/MI
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Total {questions.length} soal ditampilkan · Mendukung PG, PGK Multiple Selection, PGK Kategori, &amp; Stimulus.
+            Total {questions.length} soal ditampilkan · Mendukung PG, PGK Multiple Selection, PGK Kategori, Menjodohkan, &amp; Stimulus.
           </p>
         </div>
 
@@ -518,6 +531,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
           <option value="pg">Pilihan Ganda</option>
           <option value="pgk_multi">PGK Multiple</option>
           <option value="pgk_kategori">PGK Kategori</option>
+          <option value="menjodohkan">Menjodohkan</option>
         </select>
 
         <select
@@ -568,7 +582,15 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                     <span>·</span>
                     <span>{q.material_name}</span>
                     <span>·</span>
-                    <span>{q.question_type.toUpperCase()}</span>
+                    <span>
+                      {q.question_type === 'pg'
+                        ? 'PG'
+                        : q.question_type === 'pgk_multi'
+                          ? 'PGK Multiple'
+                          : q.question_type === 'pgk_kategori'
+                            ? 'PGK Kategori'
+                            : 'Menjodohkan'}
+                    </span>
                     <span>·</span>
                     <span className="capitalize">{q.difficulty}</span>
                     <span>·</span>
@@ -696,7 +718,14 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                 >
                   <strong>{o.option_key}.</strong> {o.option_text}
                   {previewQ.question_type === 'pgk_kategori' && (
-                    <span className="ml-2 text-xs font-bold text-blue-600">[{o.correct_category}]</span>
+                    <span className="ml-2 text-xs font-bold text-blue-600 dark:text-blue-400">
+                      [{o.correct_category}]
+                    </span>
+                  )}
+                  {previewQ.question_type === 'menjodohkan' && (
+                    <span className="ml-2 text-xs font-bold text-blue-700 dark:text-blue-300">
+                      → {o.correct_category}
+                    </span>
                   )}
                 </div>
               ))}
@@ -768,12 +797,32 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                 <label className="mb-1 block text-xs font-semibold">Bentuk Soal</label>
                 <select
                   value={fType}
-                  onChange={(e) => setFType(e.target.value as 'pg' | 'pgk_multi' | 'pgk_kategori')}
+                  onChange={(e) => {
+                    const nextType = e.target.value as 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
+                    setFType(nextType);
+                    if (nextType === 'menjodohkan') {
+                      setFOptions((prev) =>
+                        prev.map((o) => ({
+                          ...o,
+                          correct_category:
+                            o.correct_category === 'Benar' || o.correct_category === 'Salah' ? '' : o.correct_category,
+                        }))
+                      );
+                    } else if (nextType === 'pgk_kategori') {
+                      setFOptions((prev) =>
+                        prev.map((o) => ({
+                          ...o,
+                          correct_category: o.correct_category === 'Salah' ? 'Salah' : 'Benar',
+                        }))
+                      );
+                    }
+                  }}
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                 >
                   <option value="pg">Pilihan Ganda (PG)</option>
                   <option value="pgk_multi">PGK Multiple Selection</option>
                   <option value="pgk_kategori">PGK Kategori (Benar/Salah)</option>
+                  <option value="menjodohkan">Menjodohkan</option>
                 </select>
               </div>
             </div>
@@ -876,9 +925,13 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-semibold">Pilihan Jawaban &amp; Kunci</label>
+              <label className="block text-xs font-semibold">
+                {fType === 'menjodohkan'
+                  ? 'Pasangan Menjodohkan (Kolom Kiri ↔ Pasangan Kanan)'
+                  : 'Pilihan Jawaban & Kunci'}
+              </label>
               {fOptions.map((opt, idx) => (
-                <div key={opt.option_key} className="flex items-center gap-2">
+                <div key={opt.option_key} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                   <span className="w-7 text-center font-bold">{opt.option_key}</span>
                   <input
                     type="text"
@@ -889,10 +942,30 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                       copy[idx].option_text = e.target.value;
                       setFOptions(copy);
                     }}
-                    placeholder={`Teks pilihan/pernyataan ${opt.option_key}`}
-                    className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    placeholder={
+                      fType === 'menjodohkan'
+                        ? `Pernyataan Kolom Kiri ${opt.option_key}`
+                        : `Teks pilihan/pernyataan ${opt.option_key}`
+                    }
+                    className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                   />
-                  {fType === 'pgk_kategori' ? (
+                  {fType === 'menjodohkan' ? (
+                    <>
+                      <span className="text-xs font-bold text-slate-400">→</span>
+                      <input
+                        type="text"
+                        required
+                        value={opt.correct_category}
+                        onChange={(e) => {
+                          const copy = [...fOptions];
+                          copy[idx].correct_category = e.target.value;
+                          setFOptions(copy);
+                        }}
+                        placeholder={`Pasangan Kanan ${opt.option_key}`}
+                        className="min-w-0 flex-1 rounded-xl border border-blue-300 bg-blue-50/40 px-3 py-2 text-sm dark:border-blue-800 dark:bg-slate-950"
+                      />
+                    </>
+                  ) : fType === 'pgk_kategori' ? (
                     <select
                       value={opt.correct_category}
                       onChange={(e) => {
@@ -1029,12 +1102,15 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                 <label className="mb-1 block text-xs font-semibold">Bentuk Soal</label>
                 <select
                   value={aiType}
-                  onChange={(e) => setAiType(e.target.value as 'pg' | 'pgk_multi' | 'pgk_kategori')}
+                  onChange={(e) =>
+                    setAiType(e.target.value as 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan')
+                  }
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                 >
                   <option value="pg">PG</option>
                   <option value="pgk_multi">PGK Multi</option>
                   <option value="pgk_kategori">PGK Kategori</option>
+                  <option value="menjodohkan">Menjodohkan</option>
                 </select>
               </div>
               <div>

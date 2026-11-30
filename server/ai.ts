@@ -6,7 +6,7 @@ export interface AiGenerateRequest {
   submaterial: string;
   competency: string;
   count: number;
-  questionType: 'pg' | 'pgk_multi' | 'pgk_kategori';
+  questionType: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
   difficulty: 'mudah' | 'sedang' | 'sulit';
   cognitiveLevel: 'L1_pemahaman' | 'L2_penerapan' | 'L3_penalaran';
   contextHint?: string;
@@ -54,7 +54,9 @@ export async function generateQuestionsWithAI(
       ? 'Pilihan Ganda (4 opsi: A, B, C, D, tepat 1 opsi bernilai isCorrect=true).'
       : params.questionType === 'pgk_multi'
         ? 'Pilihan Ganda Kompleks Multiple Selection (4 pernyataan A, B, C, D, tepat 2 atau 3 pernyataan bernilai isCorrect=true).'
-        : 'Pilihan Ganda Kompleks Kategori Benar/Salah (3 atau 4 pernyataan A, B, C, D; setiap opsi wajib mengisi correctCategory dengan "Benar" atau "Salah", dan isCorrect diisi true jika "Benar" atau false jika "Salah").';
+        : params.questionType === 'menjodohkan'
+          ? 'Menjodohkan (4 pasangan dengan key A, B, C, D; field "text" diisi pernyataan/premis Kolom Kiri, field "correctCategory" diisi pasangan jawaban yang tepat dan unik pada Kolom Kanan, dan "isCorrect" diisi true).'
+          : 'Pilihan Ganda Kompleks Kategori Benar/Salah (3 atau 4 pernyataan A, B, C, D; setiap opsi wajib mengisi correctCategory dengan "Benar" atau "Salah", dan isCorrect diisi true jika "Benar" atau false jika "Salah").';
 
   const prompt = `Buat ${safeCount} soal latihan TKA (Tes Kemampuan Akademik) untuk siswa KELAS 6 SD/MI di Indonesia.
 Ketentuan Wajib:
@@ -106,7 +108,8 @@ Aturan Kualitas Pedagogis Kelas 6 SD/MI:
                   isCorrect: { type: Type.BOOLEAN, description: 'True jika benar / Benar' },
                   correctCategory: {
                     type: Type.STRING,
-                    description: 'Untuk pgk_kategori isi "Benar" atau "Salah". Untuk PG/PGK multi boleh kosong.',
+                    description:
+                      'Untuk pgk_kategori isi "Benar" atau "Salah". Untuk menjodohkan isi pasangan jawaban Kolom Kanan yang tepat. Untuk PG/PGK multi boleh kosong.',
                   },
                 },
                 required: ['key', 'text', 'isCorrect'],

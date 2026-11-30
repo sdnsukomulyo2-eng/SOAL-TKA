@@ -659,14 +659,35 @@ export function createApiRouter(): express.Router {
         if (!q) return null;
 
         // STRICT SECURITY: NEVER return is_correct, correct_category, or explanation!
-        let options = db
+        const rawOptions = db
           .prepare(
-            `SELECT id, option_key, option_text, category_label, sort_order
+            `SELECT id, option_key, option_text, category_label, correct_category, sort_order
              FROM question_options
              WHERE question_id = ?
              ORDER BY sort_order ASC, id ASC`
           )
-          .all(qId) as Array<{ id: number; option_key: string; option_text: string; category_label: string }>;
+          .all(qId) as Array<{
+          id: number;
+          option_key: string;
+          option_text: string;
+          category_label: string;
+          correct_category: string | null;
+        }>;
+
+        let matchChoices: string[] | undefined;
+        if (q.question_type === 'menjodohkan') {
+          const rawChoices = Array.from(
+            new Set(rawOptions.map((o) => (o.correct_category ?? '').trim()).filter(Boolean))
+          );
+          // Shuffle right-hand choices so students cannot infer keys by row order
+          for (let i = rawChoices.length - 1; i > 0; i -= 1) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [rawChoices[i], rawChoices[j]] = [rawChoices[j], rawChoices[i]];
+          }
+          matchChoices = rawChoices;
+        }
+
+        let options = rawOptions.map(({ correct_category: _hiddenKey, ...safeOpt }) => safeOpt);
 
         const customOrder = optOrder[String(qId)];
         if (Array.isArray(customOrder) && customOrder.length === options.length) {
@@ -679,6 +700,7 @@ export function createApiRouter(): express.Router {
           ...q,
           stimulus_table: q.stimulus_table_json ? JSON.parse(String(q.stimulus_table_json)) : null,
           options,
+          ...(matchChoices ? { match_choices: matchChoices } : {}),
         };
       })
       .filter(Boolean);
@@ -828,13 +850,14 @@ export function createApiRouter(): express.Router {
       const sKeys = Array.isArray(parsedAns) ? [...parsedAns].sort() : [];
       isCorrect = sKeys.length === cKeys.length && sKeys.every((k, i) => k === cKeys[i]);
     } else {
+      // pgk_kategori & menjodohkan
       const cMap: Record<string, string> = {};
       opts.forEach((o) => {
-        cMap[o.option_key] = o.correct_category ?? '';
+        cMap[o.option_key] = (o.correct_category ?? '').trim();
       });
       correctAnswer = cMap;
       const aMap = (parsedAns ?? {}) as Record<string, string>;
-      isCorrect = opts.every((o) => aMap[o.option_key] === (o.correct_category ?? ''));
+      isCorrect = opts.every((o) => String(aMap[o.option_key] ?? '').trim() === (o.correct_category ?? '').trim());
     }
 
     res.json({
@@ -1051,7 +1074,7 @@ export function createApiRouter(): express.Router {
       material_id: number;
       submaterial?: string;
       competency: string;
-      question_type: 'pg' | 'pgk_multi' | 'pgk_kategori';
+      question_type: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
       difficulty: 'mudah' | 'sedang' | 'sulit';
       cognitive_level: 'L1_pemahaman' | 'L2_penerapan' | 'L3_penalaran';
       stimulus_id?: number | null;
@@ -1179,7 +1202,7 @@ export function createApiRouter(): express.Router {
       material_id: number;
       submaterial?: string;
       competency: string;
-      question_type: 'pg' | 'pgk_multi' | 'pgk_kategori';
+      question_type: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
       difficulty: 'mudah' | 'sedang' | 'sulit';
       cognitive_level: 'L1_pemahaman' | 'L2_penerapan' | 'L3_penalaran';
       stimulus_id?: number | null;
@@ -1362,6 +1385,21 @@ export function createApiRouter(): express.Router {
         'Tingkat kesulitan': 'sedang',
         'Level kognitif': 'L2_penerapan',
       },
+      {
+        'Mata pelajaran': 'Matematika',
+        Materi: 'Pecahan, Desimal & Persen',
+        'Bentuk soal': 'menjodohkan',
+        Pertanyaan: 'Pasangkan pecahan di kolom kiri dengan bentuk persen atau desimal yang senilai!',
+        Stimulus: '',
+        'Pilihan A': '1/2',
+        'Pilihan B': '1/4',
+        'Pilihan C': '3/4',
+        'Pilihan D': '1/5',
+        'Kunci jawaban': 'A:50%;B:25%;C:0,75;D:20%',
+        Pembahasan: '1/2 = 50%, 1/4 = 25%, 3/4 = 0,75, dan 1/5 = 20%.',
+        'Tingkat kesulitan': 'sedang',
+        'Level kognitif': 'L2_penerapan',
+      },
     ];
 
     const ws = XLSX.utils.json_to_sheet(sampleRows);
@@ -1451,8 +1489,11 @@ export function createApiRouter(): express.Router {
             return;
           }
 
-          if (!['pg', 'pgk_multi', 'pgk_kategori'].includes(bentukStr)) {
-            errors.push({ row: rowNum, reason: `Bentuk soal "${bentukStr}" harus pg, pgk_multi, atau pgk_kategori.` });
+          if (!['pg', 'pgk_multi', 'pgk_kategori', 'menjodohkan'].includes(bentukStr)) {
+            errors.push({
+              row: rowNum,
+              reason: `Bentuk soal "${bentukStr}" harus pg, pgk_multi, pgk_kategori, atau menjodohkan.`,
+            });
             return;
           }
 
@@ -1493,7 +1534,7 @@ export function createApiRouter(): express.Router {
         subject_id: number;
         material_id: number;
         material_name: string;
-        question_type: 'pg' | 'pgk_multi' | 'pgk_kategori';
+        question_type: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
         question_text: string;
         stimulus?: string;
         options: { A: string; B: string; C?: string; D?: string };
@@ -1545,7 +1586,7 @@ export function createApiRouter(): express.Router {
         const optEntries = Object.entries(r.options).filter(([, val]) => val && String(val).trim() !== '');
         const insOpt = db.prepare(
           `INSERT INTO question_options (question_id, option_key, option_text, category_label, is_correct, correct_category, sort_order)
-           VALUES (?, ?, ?, 'Benar|Salah', ?, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
         );
 
         if (r.question_type === 'pg' || r.question_type === 'pgk_multi') {
@@ -1556,7 +1597,22 @@ export function createApiRouter(): express.Router {
               .filter(Boolean)
           );
           optEntries.forEach(([key, text], idx) => {
-            insOpt.run(qId, key, String(text).trim(), correctSet.has(key) ? 1 : 0, null, idx + 1);
+            insOpt.run(qId, key, String(text).trim(), 'Benar|Salah', correctSet.has(key) ? 1 : 0, null, idx + 1);
+          });
+        } else if (r.question_type === 'menjodohkan') {
+          // Format A:Pasangan A;B:Pasangan B
+          const catMap = new Map<string, string>();
+          r.answer_key.split(';').forEach((pair) => {
+            const sepIdx = pair.indexOf(':');
+            if (sepIdx > 0) {
+              const k = pair.slice(0, sepIdx).trim().toUpperCase();
+              const v = pair.slice(sepIdx + 1).trim();
+              if (k && v) catMap.set(k, v);
+            }
+          });
+          optEntries.forEach(([key, text], idx) => {
+            const pairVal = catMap.get(key) ?? '';
+            insOpt.run(qId, key, String(text).trim(), 'Menjodohkan', 1, pairVal, idx + 1);
           });
         } else {
           // Format A:Benar;B:Salah
@@ -1567,7 +1623,7 @@ export function createApiRouter(): express.Router {
           });
           optEntries.forEach(([key, text], idx) => {
             const cat = catMap.get(key) ?? 'Benar';
-            insOpt.run(qId, key, String(text).trim(), cat === 'Benar' ? 1 : 0, cat, idx + 1);
+            insOpt.run(qId, key, String(text).trim(), 'Benar|Salah', cat === 'Benar' ? 1 : 0, cat, idx + 1);
           });
         }
         inserted += 1;
@@ -1606,8 +1662,8 @@ export function createApiRouter(): express.Router {
         optMap[o.option_key] = o.option_text;
       });
       const keyStr =
-        r.question_type === 'pgk_kategori'
-          ? opts.map((o) => `${o.option_key}:${o.correct_category ?? 'Benar'}`).join(';')
+        r.question_type === 'pgk_kategori' || r.question_type === 'menjodohkan'
+          ? opts.map((o) => `${o.option_key}:${o.correct_category ?? ''}`).join(';')
           : opts
               .filter((o) => o.is_correct === 1)
               .map((o) => o.option_key)
@@ -1654,7 +1710,7 @@ export function createApiRouter(): express.Router {
           submaterial?: string;
           competency?: string;
           count?: number;
-          questionType: 'pg' | 'pgk_multi' | 'pgk_kategori';
+          questionType: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
           difficulty: 'mudah' | 'sedang' | 'sulit';
           cognitiveLevel: 'L1_pemahaman' | 'L2_penerapan' | 'L3_penalaran';
           contextHint?: string;
@@ -1723,7 +1779,7 @@ export function createApiRouter(): express.Router {
 
           const insOpt = db.prepare(
             `INSERT INTO question_options (question_id, option_key, option_text, category_label, is_correct, correct_category, sort_order)
-             VALUES (?, ?, ?, 'Benar|Salah', ?, ?, ?)`
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
           );
           (item.options || []).forEach((opt, idx) => {
             const corrCat =
@@ -1731,8 +1787,12 @@ export function createApiRouter(): express.Router {
                 ? opt.correctCategory === 'Salah'
                   ? 'Salah'
                   : 'Benar'
-                : null;
-            insOpt.run(qId, opt.key || String.fromCharCode(65 + idx), opt.text, opt.isCorrect ? 1 : 0, corrCat, idx + 1);
+                : questionType === 'menjodohkan'
+                  ? opt.correctCategory?.trim() || `Pasangan ${idx + 1}`
+                  : null;
+            const catLabel = questionType === 'menjodohkan' ? 'Menjodohkan' : 'Benar|Salah';
+            const isCorr = questionType === 'menjodohkan' ? 1 : opt.isCorrect ? 1 : 0;
+            insOpt.run(qId, opt.key || String.fromCharCode(65 + idx), opt.text, catLabel, isCorr, corrCat, idx + 1);
           });
         }
       });

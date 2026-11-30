@@ -8,7 +8,7 @@ interface SeedQuestionSpec {
   materialCode: string;
   submaterial: string;
   competency: string;
-  type: 'pg' | 'pgk_multi' | 'pgk_kategori';
+  type: 'pg' | 'pgk_multi' | 'pgk_kategori' | 'menjodohkan';
   difficulty: 'mudah' | 'sedang' | 'sulit';
   cognitive: 'L1_pemahaman' | 'L2_penerapan' | 'L3_penalaran';
   stimulusKey?: string;
@@ -1220,6 +1220,17 @@ export function seedDemoDataIfEmpty(): void {
           ansVal = shouldBeCorrect
             ? opts.filter((o) => o.is_correct === 1).map((o) => o.option_key)
             : [opts[0]?.option_key ?? 'A'];
+        } else if (qRow.question_type === 'menjodohkan') {
+          const obj: Record<string, string> = {};
+          opts.forEach((o, oIdx) => {
+            if (shouldBeCorrect) {
+              obj[o.option_key] = o.correct_category ?? '';
+            } else {
+              const swapped = opts[(oIdx + 1) % opts.length];
+              obj[o.option_key] = swapped?.correct_category ?? o.correct_category ?? '';
+            }
+          });
+          ansVal = obj;
         } else {
           const obj: Record<string, string> = {};
           opts.forEach((o, oIdx) => {
@@ -1253,6 +1264,94 @@ export function seedDemoDataIfEmpty(): void {
       `INSERT INTO activity_logs (user_id, role, action, entity_type, entity_id, details)
        VALUES (?, 'admin', 'SEED_DEMO', 'system', '1', 'Inisialisasi data demo TKA SMART CLASS 6 berhasil.')`
     ).run(adminUserId);
+  });
+
+  tx();
+}
+
+export function ensureMenjodohkanDemoQuestions(): void {
+  const existingCnt = (
+    db.prepare("SELECT COUNT(*) AS cnt FROM question_bank WHERE question_type = 'menjodohkan'").get() as {
+      cnt: number;
+    }
+  ).cnt;
+  if (existingCnt > 0) {
+    return;
+  }
+
+  const binSubj = db.prepare("SELECT id FROM subjects WHERE code = 'BIN'").get() as { id: number } | undefined;
+  const matSubj = db.prepare("SELECT id FROM subjects WHERE code = 'MAT'").get() as { id: number } | undefined;
+  if (!binSubj || !matSubj) return;
+
+  const binMat = db
+    .prepare('SELECT id, competency FROM materials WHERE subject_id = ? ORDER BY id ASC LIMIT 1')
+    .get(binSubj.id) as { id: number; competency: string } | undefined;
+  const matMat = db
+    .prepare('SELECT id, competency FROM materials WHERE subject_id = ? ORDER BY id ASC LIMIT 1')
+    .get(matSubj.id) as { id: number; competency: string } | undefined;
+  if (!binMat || !matMat) return;
+
+  const teacher = db
+    .prepare("SELECT id FROM users WHERE role IN ('guru', 'admin') ORDER BY id ASC LIMIT 1")
+    .get() as { id: number } | undefined;
+  const creatorId = teacher?.id ?? null;
+
+  const tx = db.transaction(() => {
+    const insertQ = db.prepare(
+      `INSERT OR IGNORE INTO question_bank
+        (code, subject_id, material_id, submaterial, competency, question_type, difficulty, cognitive_level, stimulus_id, question_text, explanation, source, status, weight, is_ai_generated, created_by)
+       VALUES (?, ?, ?, ?, ?, 'menjodohkan', ?, ?, NULL, ?, ?, 'Tim Guru TKA Smart Class 6', 'aktif', 1, 0, ?)`
+    );
+    const insertOpt = db.prepare(
+      `INSERT INTO question_options (question_id, option_key, option_text, category_label, is_correct, correct_category, sort_order)
+       VALUES (?, ?, ?, 'Menjodohkan', 1, ?, ?)`
+    );
+
+    const resBin = insertQ.run(
+      'BIN-MJD-01',
+      binSubj.id,
+      binMat.id,
+      'Makna Ungkapan & Kata Kontekstual',
+      'Menentukan makna ungkapan dan kosakata baku dalam konteks kalimat',
+      'sedang',
+      'L1_pemahaman',
+      'Pasangkan ungkapan pada kolom kiri dengan makna yang tepat pada kolom kanan!',
+      'A. "Banting tulang" bermakna bekerja keras.\nB. "Ringan tangan" bermakna suka menolong.\nC. "Buah hati" bermakna anak kesayangan.\nD. "Rendah hati" bermakna tidak sombong.',
+      creatorId
+    );
+    if (resBin.changes > 0) {
+      const qId = Number(resBin.lastInsertRowid);
+      const pairs = [
+        ['A', 'Banting tulang', 'Bekerja keras'],
+        ['B', 'Ringan tangan', 'Suka menolong'],
+        ['C', 'Buah hati', 'Anak kesayangan'],
+        ['D', 'Rendah hati', 'Tidak sombong'],
+      ];
+      pairs.forEach(([k, left, right], i) => insertOpt.run(qId, k, left, right, i + 1));
+    }
+
+    const resMat = insertQ.run(
+      'MAT-MJD-01',
+      matSubj.id,
+      matMat.id,
+      'Pecahan, Desimal & Persen Senilai',
+      'Menghubungkan bentuk pecahan biasa, desimal, dan persen yang senilai',
+      'sedang',
+      'L2_penerapan',
+      'Pasangkan pecahan pada kolom kiri dengan bentuk desimal atau persen yang senilai pada kolom kanan!',
+      'A. 1/2 = 50% (0,5).\nB. 1/4 = 25% (0,25).\nC. 3/4 = 0,75 (75%).\nD. 1/5 = 20% (0,2).',
+      creatorId
+    );
+    if (resMat.changes > 0) {
+      const qId = Number(resMat.lastInsertRowid);
+      const pairs = [
+        ['A', '1/2', '50%'],
+        ['B', '1/4', '25%'],
+        ['C', '3/4', '0,75'],
+        ['D', '1/5', '20%'],
+      ];
+      pairs.forEach(([k, left, right], i) => insertOpt.run(qId, k, left, right, i + 1));
+    }
   });
 
   tx();
