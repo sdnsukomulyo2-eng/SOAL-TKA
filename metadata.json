@@ -1,0 +1,8 @@
+{
+  "name": "TKA SMART CLASS 6",
+  "description": "Platform latihan, simulasi, dan evaluasi Tes Kemampuan Akademik (TKA) untuk siswa kelas 6 SD/MI di Indonesia — Belajar, Berlatih, dan Raih Hasil Terbaik!",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
